@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador Suno com Gemini (Corrigido)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea, #764ba2); color: white; margin: 0; padding: 20px; min-height: 100vh; }
+        .container { max-width: 900px; margin: 40px auto; background: rgba(255,255,255,0.1); padding: 30px; border-radius: 15px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        h1 { text-align: center; margin-bottom: 30px; }
+        input, button { padding: 12px; margin: 10px 0; border-radius: 8px; border: none; width: 100%; font-size: 16px; }
+        input { background: rgba(255,255,255,0.9); color: #333; }
+        button { background: #ff6b6b; color: white; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: #ff5252; transform: scale(1.05); }
+        .api-key-section { margin-bottom: 30px; text-align: center; }
+        .result { margin-top: 30px; padding: 20px; background: rgba(255,255,255,0.15); border-radius: 10px; display: none; }
+        .section { margin: 20px 0; }
+        textarea { width: 100%; height: 180px; background: rgba(0,0,0,0.3); color: white; border: none; border-radius: 8px; padding: 15px; font-size: 15px; margin-top: 10px; }
+        .copy-btn { background: #4ecdc4; width: auto; padding: 8px 15px; margin-top: 10px; display: inline-block; }
+        .loading { text-align: center; font-size: 18px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Gerador Avançado para Suno AI (Gemini Corrigido)</h1>
+        
+        <div class="api-key-section">
+            <p>Cola aqui a tua API Key do Google Gemini (grátis em <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:#ff6b6b;">Google AI Studio</a>):</p>
+            <input type="password" id="apiKey" placeholder="AIzaSy...">
+            <button onclick="saveApiKey()">Guardar Key</button>
+            <small>A key fica só no teu browser. Cria uma NOVA key se a antiga não funcionar.</small>
+        </div>
+
+        <p style="text-align:center;">Escreve o nome da música + artista</p>
+        <input type="text" id="songInput" placeholder="Ex: Bohemian Rhapsody - Queen">
+        <button onclick="generate()">Gerar com Gemini</button>
+
+        <div class="loading" id="loading">A processar com Gemini... 🤖</div>
+
+        <div class="result" id="result">
+            <div class="section">
+                <h3>🎨 Prompt de Estilo para o Suno</h3>
+                <textarea id="stylePrompt" readonly></textarea>
+                <button class="copy-btn" onclick="copyText('stylePrompt')">Copiar</button>
+            </div>
+            <div class="section">
+                <h3>📝 Letra Gerada</h3>
+                <textarea id="lyrics" readonly></textarea>
+                <button class="copy-btn" onclick="copyText('lyrics')">Copiar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_KEY_STORAGE = 'gemini_api_key';
+
+        function saveApiKey() {
+            const key = document.getElementById('apiKey').value.trim();
+            if (key) {
+                localStorage.setItem(API_KEY_STORAGE, key);
+                alert('Key guardada!');
+            } else alert('Coloca uma key válida!');
+        }
+
+        function getApiKey() {
+            return localStorage.getItem(API_KEY_STORAGE);
+        }
+
+        async function generate() {
+            const input = document.getElementById('songInput').value.trim();
+            if (!input) return alert('Escreve uma música!');
+            const apiKey = getApiKey();
+            if (!apiKey) return alert('Guarda a API Key primeiro!');
+
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+
+            // Modelo atualizado (2025)
+            const model = "gemini-2.5-flash";
+            const url = `https://generativelanguage.googleapis.com/v1/models/${model}:generateContent?key=${apiKey}`;
+
+            const promptStyle = `Analisa a música "${input}". Descreve detalhadamente o estilo musical para usar no Suno AI (Style of Music). Inclui género, subgéneros, instrumentos, ritmo, atmosfera, estrutura, vocal style. Responde APENAS com o prompt pronto, em inglês, máx 200 palavras.`;
+
+            const promptLyrics = `Cria uma letra completa original inspirada na "${input}". Estrutura com [Verse], [Chorus], etc. Em inglês, vibe e flow semelhantes. Responde APENAS com a letra.`;
+
+            try {
+                const [respStyle, respLyrics] = await Promise.all([
+                    fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({contents: [{parts: [{text: promptStyle}]}]}) }),
+                    fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({contents: [{parts: [{text: promptLyrics}]}]}) })
+                ]);
+
+                if (!respStyle.ok || !respLyrics.ok) {
+                    const errResp = respStyle.ok ? respLyrics : respStyle;
+                    const errText = await errResp.text();
+                    throw new Error(`Erro na API: ${errResp.status} - ${errText.substring(0, 300)}`);
+                }
+
+                const dataStyle = await respStyle.json();
+                const dataLyrics = await respLyrics.json();
+
+                const styleText = dataStyle.candidates[0].content.parts[0].text.trim();
+                const lyricsText = dataLyrics.candidates[0].content.parts[0].text.trim();  // CORRIGIDO AQUI!
+
+                document.getElementById('stylePrompt').value = styleText;
+                document.getElementById('lyrics').value = lyricsText;
+                document.getElementById('result').style.display = 'block';
+            } catch (e) {
+                alert('Erro: ' + e.message + '\n\nCria uma key NOVA em aistudio.google.com/app/apikey e tenta outra vez.');
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        function copyText(id) {
+            const ta = document.getElementById(id);
+            ta.select();
+            document.execCommand("copy");
+            alert("Copiado!");
+        }
+
+        window.onload = () => {
+            const saved = getApiKey();
+            if (saved) document.getElementById('apiKey').value = saved;
+        };
+    </script>
+</body>
+</html>
